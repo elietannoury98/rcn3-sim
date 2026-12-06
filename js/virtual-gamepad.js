@@ -31,22 +31,11 @@
     const setStatus = s => { btn.textContent = s === 'connected' ? 'RC-N3 connected' : (s === 'disconnected' ? 'Connect RC-N3' : s); btn.style.background = s === 'connected' ? '#1a9d4b' : '#2f7bff'; };
     btn.onclick = () => RCSerial.connect(onFrame, setStatus, true);
     document.body.appendChild(btn);
-    // Auto-reconnect if the browser already has permission for the port
-    if (navigator.serial) {
-        RCSerial.connect(onFrame, setStatus, false);
-        navigator.serial.addEventListener('connect', () => RCSerial.connect(onFrame, setStatus, false));
-    } else {
-        // Browser can't talk to the remote (Firefox, Safari, or a non-https page): say so clearly
-        const secure = window.isSecureContext;
-        btn.disabled = true;
-        btn.textContent = 'Remote not supported here';
-        btn.style.background = '#55607a';
-        btn.style.cursor = 'not-allowed';
+    // Browser notice: Web Serial missing (blocking) or non-Chromium browser (only Chrome/Edge are tested)
+    function notice(text, color) {
         const bar = document.createElement('div');
-        bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;padding:10px 44px 10px 16px;background:#b45309;color:#fff;font:600 14px/1.4 system-ui;text-align:center;box-shadow:0 2px 12px #0008';
-        bar.textContent = secure
-            ? 'To fly with your DJI RC-N3, open this page in Google Chrome, Microsoft Edge or another Chromium browser on a computer. Firefox and Safari can\'t connect to the remote.'
-            : 'This page must be opened over https (or localhost) to connect the RC-N3. Use Chrome, Edge or another Chromium browser.';
+        bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;padding:10px 44px 10px 16px;color:#fff;font:600 14px/1.4 system-ui;text-align:center;box-shadow:0 2px 12px #0008;background:' + color;
+        bar.textContent = text;
         const x = document.createElement('button');
         x.textContent = '✕';
         x.setAttribute('aria-label', 'Dismiss');
@@ -54,5 +43,21 @@
         x.onclick = () => bar.remove();
         bar.appendChild(x);
         document.body.appendChild(bar);
+    }
+    const isChromium = /Chrome\/\d/.test(navigator.userAgent);
+
+    // Auto-reconnect if the browser already has permission for the port
+    if (navigator.serial) {
+        if (!isChromium) notice('This page is only tested with Google Chrome and Microsoft Edge. If the RC-N3 does not connect here, open it in Chrome, Edge or another Chromium browser.', '#b45309');
+        RCSerial.connect(onFrame, setStatus, false);
+        navigator.serial.addEventListener('connect', () => RCSerial.connect(onFrame, setStatus, false));
+    } else {
+        btn.disabled = true;
+        btn.textContent = 'Remote not supported here';
+        btn.style.background = '#55607a';
+        btn.style.cursor = 'not-allowed';
+        notice(window.isSecureContext
+            ? 'This browser cannot connect to the DJI RC-N3. Open this page in Google Chrome, Microsoft Edge or another Chromium browser on a computer.'
+            : 'This page must be opened over https (or localhost) to connect the RC-N3. Use Chrome, Edge or another Chromium browser.', '#b45309');
     }
 })();
