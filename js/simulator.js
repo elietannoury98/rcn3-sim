@@ -13,6 +13,7 @@ import {
 import {
     getTerrainHeight,
     buildWorld,
+    targetRingMat,
     updateActiveBalloons,
     updateActiveTrees
 } from './modules/world.js';
@@ -28,7 +29,8 @@ import {
 } from './modules/drone.js';
 import {
     updatePhysics,
-    triggerCrash
+    triggerCrash,
+    setTargetRingMat
 } from './modules/physics.js';
 import {
     initAudio,
@@ -930,6 +932,8 @@ updateTrailUI();
 updateWeatherUI();
 updateAcademyUI();
 updateDensityUI();
+
+setTargetRingMat(targetRingMat);
 
 // ── Main loop ──────────────────────────────────────────────────────────────
 let lastTime = performance.now();

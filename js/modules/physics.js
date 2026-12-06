@@ -1,7 +1,7 @@
 // Flight Kinematics and Collision Engine
 import { state, RTH_STATE, saveSettings } from './state.js';
 import { droneGroup, gimbalGroup, props, droneWidth, droneLength, droneHeight, droneRadius, droneSittingHeight, droneCollisionRadius } from './drone.js';
-import { getTerrainHeight } from './world.js';
+import { getTerrainHeight, targetGroup } from './world.js';
 import { pilotCam, droneCam, PILOT_POS } from './scene.js';
 import {
     setAudioOutput,
@@ -163,6 +163,11 @@ const djiRadarRightMid = document.getElementById('radar-right-mid');
 const djiRadarRightInner = document.getElementById('radar-right-inner');
 
 const crashOverlay = document.getElementById('crash-overlay');
+let targetRingMat = null; // Defined in world.js, we will reference it
+
+export function setTargetRingMat(mat) {
+    targetRingMat = mat;
+}
 export function triggerCrash() {
     if (state.isCrashed) return;
     state.isCrashed = true;
@@ -488,6 +493,17 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
     if (state.isCrashed) return;
 
     const currentGroundY = getTerrainHeight(state.dronePos.x, state.dronePos.z);
+
+    // Ground target projector update
+    targetGroup.position.set(state.dronePos.x, currentGroundY + 0.05, state.dronePos.z);
+    const droneAGL = state.dronePos.y - currentGroundY;
+    const shadowScale = 1.0 + Math.min(9.0, droneAGL * 0.25);
+    const shadowOpacity = Math.max(0.12, 0.85 - droneAGL * 0.025);
+    targetGroup.scale.set(shadowScale, 1.0, shadowScale);
+    if (targetRingMat) {
+        targetRingMat.opacity = shadowOpacity;
+    }
+    targetGroup.visible = !state.isLanded && !state.isCrashed;
 
     // Yaw & Visual Tilts
     if (state.rthPhase === RTH_STATE.INACTIVE) {
@@ -1005,4 +1021,5 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
         updateAcademyCallback();
     }
 }
+export { targetGroup };
 export { RTH_STATE };
