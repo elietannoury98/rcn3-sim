@@ -77,33 +77,6 @@ padTextMesh.rotation.x = Math.PI / 2;
 padTextMesh.position.set(0, 0.02, 0);
 scene.add(padTextMesh);
 
-// ── Ground Target Projector (altitude depth aid) ───────────────────────────
-export const targetGroup = new THREE.Group();
-targetGroup.position.y = 0.05;
-scene.add(targetGroup);
-
-export const targetRingGeom = new THREE.RingGeometry(0.8, 1.0, 32);
-export const targetRingMat = new THREE.MeshBasicMaterial({
-    color: 0xef4444, transparent: true, opacity: 0.8, side: THREE.DoubleSide
-});
-export const targetRing = new THREE.Mesh(targetRingGeom, targetRingMat);
-targetRing.rotation.x = Math.PI / 2;
-targetGroup.add(targetRing);
-
-export const targetDotMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8 });
-export const targetDot = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), targetDotMat);
-targetDot.rotation.x = Math.PI / 2;
-targetGroup.add(targetDot);
-
-// Adding crosshairs to target indicator
-export const targetCrossH = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.05), targetRingMat);
-targetCrossH.rotation.x = Math.PI / 2;
-targetGroup.add(targetCrossH);
-
-export const targetCrossV = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 2.4), targetRingMat);
-targetCrossV.rotation.x = Math.PI / 2;
-targetGroup.add(targetCrossV);
-
 // Dynamic Objects Registry
 const dynamicObjects = [];
 let worldObstacles = [];

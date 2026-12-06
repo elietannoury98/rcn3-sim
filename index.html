@@ -13,8 +13,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
     <!-- Extracted Stylesheets -->
-    <link rel="stylesheet" href="/css/variables.css">
-    <link rel="stylesheet" href="/css/simulator.css">
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/simulator.css">
     <style>
         /* ── Dual-camera canvas layout ── */
         .canvas-area {
@@ -1493,6 +1493,16 @@
             text-align: center;
             line-height: 1.55;
         }
+    
+        /* Fit every sidebar button on screen at any window height (buttons shrink instead of overflowing) */
+        .sidebar { padding: 0.4rem 0 !important; gap: 0.2rem !important; }
+        .sidebar-top, .sidebar-bottom { gap: 0.2rem !important; }
+        .sidebar-btn {
+            width: clamp(24px, calc((100vh - 135px) / 16), 44px) !important;
+            height: clamp(24px, calc((100vh - 135px) / 16), 44px) !important;
+            border-radius: 9px !important;
+        }
+        .sidebar-btn svg { width: 55% !important; height: 55% !important; }
     </style>
 </head>
 
@@ -1500,8 +1510,7 @@
     <header>
         <h1>DJI Mini GPS Flight Simulator</h1>
         <nav>
-            <a href="/">Telemetry Dashboard</a>
-            <a href="/mini" class="active">DJI Mini GPS Sim</a>
+            <a href="./" class="active">DJI Mini GPS Sim</a>
         </nav>
     </header>
 
@@ -1825,18 +1834,6 @@
                         <path d="M10 14h.01"/>
                     </svg>
                 </button>
-                <!-- FPV Laser Line Toggle -->
-                <button class="sidebar-btn active-state" id="fpv-laser-btn" data-tooltip="Toggle FPV Laser Line">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                        stroke-linejoin="round">
-                        <!-- Laser beam from center-left to top-right -->
-                        <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" stroke-width="2"/>
-                        <!-- Origin dot -->
-                        <circle cx="3" cy="21" r="2" fill="currentColor" stroke="none"/>
-                        <!-- Tip glow dot (smaller, translucent) -->
-                        <circle cx="21" cy="3" r="1.2" fill="currentColor" stroke="none" opacity="0.45"/>
-                    </svg>
-                </button>
                 <button class="sidebar-btn" id="fullscreen-sidebar-btn" data-tooltip="Fullscreen (F)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                         stroke-linejoin="round">
@@ -1875,49 +1872,6 @@
                     </div>
                 </div>
             </div>
-
-            <!-- Flight Path Vector Laser Line Overlay -->
-            <svg id="hud-fpv-vector-overlay" viewBox="0 0 100 100" preserveAspectRatio="none"
-                 style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; display: none; overflow: visible;">
-                <defs>
-                    <filter id="laser-glow" x="-50%" y="-50%" width="200%" height="200%">
-                        <feGaussianBlur stdDeviation="0.4" result="blur"/>
-                        <feMerge>
-                            <feMergeNode in="blur"/>
-                            <feMergeNode in="SourceGraphic"/>
-                        </feMerge>
-                    </filter>
-                    <!-- Gradient from solid red at center to fully transparent at tip -->
-                    <linearGradient id="laser-grad" gradientUnits="userSpaceOnUse"
-                        x1="50" y1="50" x2="50" y2="50">
-                        <stop offset="0%"   stop-color="rgb(239,68,68)" stop-opacity="0.9"/>
-                        <stop offset="60%"  stop-color="rgb(239,68,68)" stop-opacity="0.4"/>
-                        <stop offset="100%" stop-color="rgb(239,68,68)" stop-opacity="0"/>
-                    </linearGradient>
-                    <linearGradient id="laser-glow-grad" gradientUnits="userSpaceOnUse"
-                        x1="50" y1="50" x2="50" y2="50">
-                        <stop offset="0%"   stop-color="rgb(239,68,68)" stop-opacity="0.35"/>
-                        <stop offset="70%"  stop-color="rgb(239,68,68)" stop-opacity="0.1"/>
-                        <stop offset="100%" stop-color="rgb(239,68,68)" stop-opacity="0"/>
-                    </linearGradient>
-                </defs>
-                <!-- Soft glow halo (thicker, fades out) -->
-                <line id="hud-fpv-laser-line"
-                      x1="50" y1="50" x2="50" y2="50"
-                      stroke="url(#laser-glow-grad)" stroke-width="0.7"
-                      stroke-linecap="round" filter="url(#laser-glow)" />
-                <!-- Bright sharp core -->
-                <line id="hud-fpv-laser-core"
-                      x1="50" y1="50" x2="50" y2="50"
-                      stroke="url(#laser-grad)" stroke-width="0.18"
-                      stroke-linecap="round" />
-                <!-- Center anchor dot -->
-                <circle id="hud-fpv-center-dot" cx="50" cy="50" r="0.55"
-                        fill="rgba(239,68,68,0.95)" filter="url(#laser-glow)" />
-                <!-- Tip dot (small, mostly transparent) -->
-                <circle id="hud-fpv-tip-dot" cx="50" cy="50" r="0.35"
-                        fill="rgba(239,68,68,0.3)" />
-            </svg>
 
             <!-- Main screen landing HUD (visible when FPV is main and landing assistance is active) -->
             <div class="landing-hud" id="main-landing-hud" style="display: none;">
@@ -2123,12 +2077,6 @@
                 <button class="action-btn" onclick="stopAcademy()" style="margin-top: 1.2rem; padding: 0.55rem 2.2rem;">Close</button>
             </div>
 
-            <!-- Focus Screen Notification -->
-            <div class="info-overlay" id="focus-overlay" style="display: none;">
-                <h2 style="color: var(--accent-green);">CLICK TO START</h2>
-                <p>Click inside this screen to capture focus, enable follow-camera, and initialize motor audio.</p>
-            </div>
-
             <!-- Main pilot canvas (full size) -->
             <canvas id="simulator-canvas"></canvas>
         </div>
@@ -2309,7 +2257,10 @@
     <!-- Three.js Sky add-on (Preetham atmospheric scattering) -->
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
     <!-- Extracted Javascript Script -->
-    <script type="module" src="/js/simulator.js"></script>
+    <script src="js/mode-select.js"></script>
+    <script src="js/rc-serial.js"></script>
+    <script src="js/virtual-gamepad.js"></script>
+    <script type="module" src="js/simulator.js"></script>
 </body>
 
 </html>

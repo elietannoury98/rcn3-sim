@@ -5,15 +5,15 @@ export const mainCanvas = document.getElementById('simulator-canvas');
 export const pipCanvas = document.getElementById('drone-cam-canvas');
 
 // Single renderer renders both views into their respective canvases
-export const mainRenderer = new THREE.WebGLRenderer({ canvas: mainCanvas, antialias: true });
-mainRenderer.setPixelRatio(window.devicePixelRatio);
+export const mainRenderer = new THREE.WebGLRenderer({ canvas: mainCanvas, antialias: false, powerPreference: 'low-power' });
+mainRenderer.setPixelRatio(1);
 mainRenderer.shadowMap.enabled = true;
-mainRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+mainRenderer.shadowMap.type = THREE.PCFShadowMap;
 mainRenderer.toneMapping = THREE.ACESFilmicToneMapping;
 mainRenderer.toneMappingExposure = 0.5;
 
-export const pipRenderer = new THREE.WebGLRenderer({ canvas: pipCanvas, antialias: true, alpha: true });
-pipRenderer.setPixelRatio(window.devicePixelRatio);
+export const pipRenderer = new THREE.WebGLRenderer({ canvas: pipCanvas, antialias: false, alpha: true, powerPreference: 'low-power' });
+pipRenderer.setPixelRatio(1);
 pipRenderer.shadowMap.enabled = false;
 pipRenderer.toneMapping = THREE.ACESFilmicToneMapping;
 pipRenderer.toneMappingExposure = 0.5;
@@ -52,8 +52,8 @@ scene.add(ambientLight);
 export const dirLight = new THREE.DirectionalLight(0xfff4e0, 1.1); // Warm sunlight
 dirLight.position.set(120, 220, -80);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.width = 2048;
-dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
 dirLight.shadow.camera.near = 0.5;
 dirLight.shadow.camera.far = 500;
 const d = 80;

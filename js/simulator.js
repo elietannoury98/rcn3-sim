@@ -13,7 +13,6 @@ import {
 import {
     getTerrainHeight,
     buildWorld,
-    targetRingMat,
     updateActiveBalloons,
     updateActiveTrees
 } from './modules/world.js';
@@ -29,7 +28,6 @@ import {
 } from './modules/drone.js';
 import {
     updatePhysics,
-    setTargetRingMat,
     triggerCrash
 } from './modules/physics.js';
 import {
@@ -62,7 +60,6 @@ const audioSelect = document.getElementById('audio-select');
 const modeLayoutLabel = document.getElementById('mode-layout-label');
 const resetBtn = document.getElementById('reset-btn');
 const crashOverlay = document.getElementById('crash-overlay');
-const focusOverlay = document.getElementById('focus-overlay');
 const gimbalTiltLabel = document.getElementById('gimbal-tilt-label');
 const pipWrapper = document.getElementById('pip-wrapper');
 const pipSwapBtn = document.getElementById('pip-swap-btn');
@@ -93,7 +90,6 @@ const closeDrawerBtn = document.getElementById('close-drawer-btn');
 const settingsDrawer = document.getElementById('settings-drawer');
 const gimbalModeSelect = document.getElementById('gimbal-mode-select');
 const gimbalStabilizationBtn = document.getElementById('gimbal-stabilization-btn');
-const fpvLaserBtn = document.getElementById('fpv-laser-btn');
 
 // Speed limits controls
 const speedBtn = document.getElementById('speed-btn');
@@ -126,7 +122,6 @@ loadSettings();
 if (gravitySelect) gravitySelect.value = state.gravityEnabled ? '1' : '0';
 if (audioSelect) audioSelect.value = state.audioEnabled ? '1' : '0';
 if (hudGravity) hudGravity.innerText = state.gravityEnabled ? 'AUTO-HOVER' : 'ZERO-G FLOAT';
-if (fpvLaserBtn) fpvLaserBtn.classList.toggle('active-state', state.fpvLaserEnabled);
 
 // ── View Swap ──────────────────────────────────────────────────────────────
 const mainCamBadge = document.querySelector('.pilot-cam-label');
@@ -516,11 +511,6 @@ if (autobrakeBtn) autobrakeBtn.addEventListener('click', () => {
     saveSettings({ autoBrakeEnabled: state.autoBrakeEnabled });
     updateAutoBrakeUI();
 });
-if (fpvLaserBtn) fpvLaserBtn.addEventListener('click', () => {
-    state.fpvLaserEnabled = !state.fpvLaserEnabled;
-    saveSettings({ fpvLaserEnabled: state.fpvLaserEnabled });
-    fpvLaserBtn.classList.toggle('active-state', state.fpvLaserEnabled);
-});
 if (autobrakeSelect) {
     autobrakeSelect.value = state.autoBrakeEnabled ? '1' : '0';
     autobrakeSelect.addEventListener('change', e => {
@@ -704,32 +694,17 @@ window.addEventListener('gamepaddisconnected', e => {
 document.body.addEventListener('click', () => {
     initAudio();
     resumeAudio();
-    if (!state.isFocused) {
-        state.isFocused = true;
-        if (focusOverlay) focusOverlay.style.display = 'none';
-    }
+    state.isFocused = true;
 });
 
 window.addEventListener('blur', () => {
     state.isFocused = false;
-    if (focusOverlay) focusOverlay.style.display = 'flex';
     muteAudio();
 });
 
-// Fetch config from server
-async function fetchConfig() {
-    try {
-        const r = await fetch('/api/config');
-        if (r.ok) {
-            const d = await r.json();
-            state.STICK_MODE = d.STICK_MODE || 2;
-            if (modeLayoutLabel) modeLayoutLabel.innerText = `Mode ${state.STICK_MODE}`;
-        }
-    } catch {
-        console.warn('Could not reach API config. Defaulting to Mode 2.');
-    }
-}
-fetchConfig();
+// Stick mode: the browser build has no backend, so it always uses Mode 2 (throttle/yaw on the left stick)
+state.STICK_MODE = 2;
+if (modeLayoutLabel) modeLayoutLabel.innerText = 'Mode 2';
 
 // ── Resize ─────────────────────────────────────────────────────────────────
 function handleResize() {
@@ -938,7 +913,6 @@ function updateLandingGrid() {
 }
 
 // ── Initializations ────────────────────────────────────────────────────────
-setTargetRingMat(targetRingMat);
 initTrail3D();
 initRain();
 initObstacleButtons();
@@ -961,10 +935,17 @@ updateDensityUI();
 let lastTime = performance.now();
 let lastTitleUpdateTime = 0;
 
+// Light mode: cap frame rate to keep GPU/CPU cool (override with ?fps=60)
+const TARGET_FPS = Number(new URLSearchParams(location.search).get('fps')) || 30;
+const FRAME_MS = 1000 / TARGET_FPS - 2;
+let frameCount = 0;
+
 function animate() {
     requestAnimationFrame(animate);
 
     const now = performance.now();
+    if (now - lastTime < FRAME_MS) return;
+    frameCount++;
     let dt = (now - lastTime) / 1000;
     lastTime = now;
     if (dt > 0.1) dt = 0.1;
@@ -1005,13 +986,13 @@ function animate() {
         mainRenderer.render(scene, droneCam);
 
         droneGroup.visible = true;
-        pipRenderer.render(scene, pilotCam);
+        if (frameCount % 2 === 0) pipRenderer.render(scene, pilotCam);
     } else {
         droneGroup.visible = true;
         mainRenderer.render(scene, pilotCam);
 
         droneGroup.visible = false;
-        pipRenderer.render(scene, droneCam);
+        if (frameCount % 2 === 0) pipRenderer.render(scene, droneCam);
 
         droneGroup.visible = true;
     }

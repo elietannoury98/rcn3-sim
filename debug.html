@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>RC-N3 packet inspector</title>
+<style>body{font:14px system-ui;background:#0f141b;color:#cfd8e6;padding:20px}button{padding:10px 16px;border:0;border-radius:8px;background:#2f7bff;color:#fff;font-weight:600;cursor:pointer;margin-right:8px}
+table{border-collapse:collapse;margin-top:14px}td,th{border:1px solid #2a3547;padding:4px 8px;text-align:center;font-family:Consolas,monospace}.known{color:#6a7a90}.chg{background:#5a3d00;color:#ffd27a}.hot{background:#00513a;color:#7dffcf}</style></head>
+<body>
+<h2>RC-N3 packet inspector</h2>
+<p>1. Click Connect and choose the <b>Protocol</b> port. 2. Leave the sticks and wheel alone. 3. Click <b>Mark: C</b>, flip the switch to C, wait 2 s. Then repeat for <b>N</b> and <b>S</b>. Bytes whose value differs between C, N and S are the mode switch.</p>
+<button id="c">Connect RC-N3</button><button data-m="C">Mark: C</button><button data-m="N">Mark: N</button><button data-m="S">Mark: S</button><button id="reset" style="background:#444">Reset</button>
+<div id="st">not connected</div><div id="res"></div><table id="t"></table>
+<script src="/js/rc-serial.js"></script>
+<script>
+const known = new Set([13,14,16,17,19,20,22,23,25,26]); // sticks + camera wheel
+let cur = null, mark = null, samples = {C:[],N:[],S:[]}, n = 0;
+document.getElementById('c').onclick = () => RCSerial.connect(()=>{}, s => st.textContent = s, true);
+const st = document.getElementById('st');
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mark = b.dataset.m; samples[mark] = []; st.textContent = 'recording ' + mark + '...'; setTimeout(()=>{ mark=null; st.textContent='recorded; now next mode'; analyse(); }, 2000); });
+document.getElementById('reset').onclick = () => { samples = {C:[],N:[],S:[]}; analyse(); };
+RCSerial.onPacket = p => { cur = p.slice(); if (mark) samples[mark].push(cur); if (++n % 5 === 0) draw(); };
+function stats(m){ // per offset: set of seen values for a mode
+  const out = []; for (let i=0;i<38;i++){ out.push(new Set(samples[m].map(p=>p[i]))); } return out; }
+function analyse(){
+  const sC=stats('C'), sN=stats('N'), sS=stats('S'), cand=[];
+  for (let i=0;i<38;i++){ if (known.has(i)) continue;
+    const sets=[sC[i],sN[i],sS[i]]; if (sets.some(s=>s.size===0)) continue;
+    const stable=sets.every(s=>s.size===1); const vals=sets.map(s=>[...s][0]);
+    if (stable && new Set(vals).size>1) cand.push({i,vals}); }
+  res.innerHTML = cand.length ? '<h3>Candidate mode bytes</h3>' + cand.map(c=>`<div class="hot">offset ${c.i}: C=${c.vals[0]}  N=${c.vals[1]}  S=${c.vals[2]}</div>`).join('') : (samples.C.length&&samples.N.length&&samples.S.length ? '<h3>No byte differed between C/N/S</h3>' : '');
+}
+const res = document.getElementById('res');
+function draw(){ if(!cur) return; const t=document.getElementById('t');
+  t.innerHTML='<tr><th>offset</th>'+cur.map((_,i)=>'<th>'+i+'</th>').join('')+'</tr><tr><th>value</th>'+cur.map((v,i)=>'<td class="'+(known.has(i)?'known':'')+'">'+v+'</td>').join('')+'</tr>'; }
+</script></body></html>

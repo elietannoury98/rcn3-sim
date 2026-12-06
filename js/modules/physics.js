@@ -1,7 +1,7 @@
 // Flight Kinematics and Collision Engine
 import { state, RTH_STATE, saveSettings } from './state.js';
 import { droneGroup, gimbalGroup, props, droneWidth, droneLength, droneHeight, droneRadius, droneSittingHeight, droneCollisionRadius } from './drone.js';
-import { getTerrainHeight, targetGroup } from './world.js';
+import { getTerrainHeight } from './world.js';
 import { pilotCam, droneCam, PILOT_POS } from './scene.js';
 import {
     setAudioOutput,
@@ -163,12 +163,6 @@ const djiRadarRightMid = document.getElementById('radar-right-mid');
 const djiRadarRightInner = document.getElementById('radar-right-inner');
 
 const crashOverlay = document.getElementById('crash-overlay');
-let targetRingMat = null; // Defined in world.js, we will reference it
-
-export function setTargetRingMat(mat) {
-    targetRingMat = mat;
-}
-
 export function triggerCrash() {
     if (state.isCrashed) return;
     state.isCrashed = true;
@@ -247,6 +241,10 @@ export function triggerAutoBrake(obs) {
 
 export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
     state.isCollidingThisFrame = false;
+    // Flight mode (C/N/S): scales speeds and responsiveness relative to the Normal-mode sliders
+    const MODE = { C: { spd: 0.4, climb: 0.5, yaw: 0.5, resp: 0.6 }, N: { spd: 1, climb: 1, yaw: 1, resp: 1 }, S: { spd: 1.6, climb: 1.25, yaw: 1.6, resp: 1.4 } }[window.flightMode] || { spd: 1, climb: 1, yaw: 1, resp: 1 };
+    // Frame-rate independent smoothing (k = per-frame factor at 60 fps)
+    const lerpDt = (from, to, k) => THREE.MathUtils.lerp(from, to, 1 - Math.pow(1 - k, dt * 60));
     // Update dynamic cargo swaying
     if (state.obstacleTypes.cranes) {
         const elapsed = performance.now() / 1000;
@@ -266,6 +264,7 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
     let sticks = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
     let dialLeft = false;
     let dialRight = false;
+    let dialAnalog = null;
 
     if (state.gamepadIndex !== null) {
         const gp = navigator.getGamepads()[state.gamepadIndex];
@@ -281,19 +280,26 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
             }
             dialLeft = gp.buttons[0]?.pressed || false;
             dialRight = gp.buttons[1]?.pressed || false;
+            if (typeof gp.axes[4] === 'number') dialAnalog = gp.axes[4];
         }
     }
 
-    // Camera Tilt Controls (Arrows, page keys)
+    // Camera tilt: analog dial (proportional) or keys/buttons (fixed), eased in/out
+    const GIMBAL_MAX_RATE = 30; // deg/s at full dial deflection
     const keyUp = keysPressed['arrowup'] || keysPressed['pageup'];
     const keyDown = keysPressed['arrowdown'] || keysPressed['pagedown'];
-
-    if (dialRight || keyUp) {
-        state.gimbalTilt = Math.min(20, state.gimbalTilt + 55 * dt);
+    let tiltInput = 0;
+    if (dialAnalog !== null) {
+        const dead = 0.2;
+        if (Math.abs(dialAnalog) > dead) tiltInput = Math.sign(dialAnalog) * (Math.abs(dialAnalog) - dead) / (1 - dead);
+    } else {
+        tiltInput = (dialRight ? 1 : 0) - (dialLeft ? 1 : 0);
     }
-    if (dialLeft || keyDown) {
-        state.gimbalTilt = Math.max(-90, state.gimbalTilt - 55 * dt);
-    }
+    tiltInput += (keyUp ? 0.7 : 0) - (keyDown ? 0.7 : 0);
+    tiltInput = Math.max(-1, Math.min(1, tiltInput));
+    state.gimbalRate = lerpDt(state.gimbalRate || 0, tiltInput * GIMBAL_MAX_RATE, 0.12);
+    if (Math.abs(state.gimbalRate) < 0.05) state.gimbalRate = 0;
+    state.gimbalTilt = Math.max(-90, Math.min(20, state.gimbalTilt + state.gimbalRate * dt));
 
     if (state.isLanded) {
         if (sticks.throttle > 0.15) {
@@ -316,22 +322,22 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
             const altDiff = targetAlt - state.dronePos.y;
 
             if (altDiff > 0.15) {
-                state.droneVel.y = THREE.MathUtils.lerp(state.droneVel.y, 2.5, 0.15);
+                state.droneVel.y = lerpDt(state.droneVel.y, 2.5, 0.15);
                 if (teleGpsState) {
                     teleGpsState.innerText = 'RTH: CLIMBING';
                     teleGpsState.style.color = 'var(--accent-yellow)';
                 }
             } else {
-                state.droneVel.y = THREE.MathUtils.lerp(state.droneVel.y, 0, 0.15);
+                state.droneVel.y = lerpDt(state.droneVel.y, 0, 0.15);
                 state.rthPhase = RTH_STATE.FLY;
                 state.targetAltitude = state.dronePos.y;
                 console.log('RTH safe altitude reached. Flying home.');
             }
-            state.droneVel.x = THREE.MathUtils.lerp(state.droneVel.x, 0, 0.2);
-            state.droneVel.z = THREE.MathUtils.lerp(state.droneVel.z, 0, 0.2);
+            state.droneVel.x = lerpDt(state.droneVel.x, 0, 0.2);
+            state.droneVel.z = lerpDt(state.droneVel.z, 0, 0.2);
 
-            state.currentPitch = THREE.MathUtils.lerp(state.currentPitch, 0, 0.1);
-            state.currentRoll = THREE.MathUtils.lerp(state.currentRoll, 0, 0.1);
+            state.currentPitch = lerpDt(state.currentPitch, 0, 0.1);
+            state.currentRoll = lerpDt(state.currentRoll, 0, 0.1);
         }
         else if (state.rthPhase === RTH_STATE.FLY) {
             const dirX = 0 - state.dronePos.x;
@@ -339,7 +345,7 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
             const dist = Math.sqrt(dirX * dirX + dirZ * dirZ);
 
             const hoverClimb = (state.targetAltitude - state.dronePos.y) * 2.2;
-            state.droneVel.y = THREE.MathUtils.lerp(state.droneVel.y, hoverClimb, 0.15);
+            state.droneVel.y = lerpDt(state.droneVel.y, hoverClimb, 0.15);
 
             if (dist > 0.2) {
                 const targetYaw = Math.atan2(dirX, dirZ);
@@ -350,11 +356,11 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
                 state.currentYaw += diffYaw * 0.08;
 
                 if (Math.abs(diffYaw) > 0.15) {
-                    state.droneVel.x = THREE.MathUtils.lerp(state.droneVel.x, 0, 0.15);
-                    state.droneVel.z = THREE.MathUtils.lerp(state.droneVel.z, 0, 0.15);
+                    state.droneVel.x = lerpDt(state.droneVel.x, 0, 0.15);
+                    state.droneVel.z = lerpDt(state.droneVel.z, 0, 0.15);
 
-                    state.currentPitch = THREE.MathUtils.lerp(state.currentPitch, 0, 0.1);
-                    state.currentRoll = THREE.MathUtils.lerp(state.currentRoll, 0, 0.1);
+                    state.currentPitch = lerpDt(state.currentPitch, 0, 0.1);
+                    state.currentRoll = lerpDt(state.currentRoll, 0, 0.1);
 
                     if (teleGpsState) {
                         teleGpsState.innerText = 'RTH: ALIGNING';
@@ -363,11 +369,11 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
                 } else {
                     const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.currentYaw);
                     const cruiseSpeed = Math.min(8.0, dist * 1.2);
-                    state.droneVel.x = THREE.MathUtils.lerp(state.droneVel.x, fwd.x * cruiseSpeed, 0.1);
-                    state.droneVel.z = THREE.MathUtils.lerp(state.droneVel.z, fwd.z * cruiseSpeed, 0.1);
+                    state.droneVel.x = lerpDt(state.droneVel.x, fwd.x * cruiseSpeed, 0.1);
+                    state.droneVel.z = lerpDt(state.droneVel.z, fwd.z * cruiseSpeed, 0.1);
 
-                    state.currentPitch = THREE.MathUtils.lerp(state.currentPitch, 0.18, 0.1);
-                    state.currentRoll = THREE.MathUtils.lerp(state.currentRoll, 0, 0.1);
+                    state.currentPitch = lerpDt(state.currentPitch, 0.18, 0.1);
+                    state.currentRoll = lerpDt(state.currentRoll, 0, 0.1);
 
                     if (teleGpsState) {
                         teleGpsState.innerText = 'RTH: FLYING HOME';
@@ -387,13 +393,13 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
 
             state.droneVel.x = 0;
             state.droneVel.z = 0;
-            state.dronePos.x = THREE.MathUtils.lerp(state.dronePos.x, 0, 0.1);
-            state.dronePos.z = THREE.MathUtils.lerp(state.dronePos.z, 0, 0.1);
+            state.dronePos.x = lerpDt(state.dronePos.x, 0, 0.1);
+            state.dronePos.z = lerpDt(state.dronePos.z, 0, 0.1);
 
-            state.droneVel.y = THREE.MathUtils.lerp(state.droneVel.y, -1.0, 0.15);
+            state.droneVel.y = lerpDt(state.droneVel.y, -1.0, 0.15);
 
-            state.currentPitch = THREE.MathUtils.lerp(state.currentPitch, 0, 0.1);
-            state.currentRoll = THREE.MathUtils.lerp(state.currentRoll, 0, 0.1);
+            state.currentPitch = lerpDt(state.currentPitch, 0, 0.1);
+            state.currentRoll = lerpDt(state.currentRoll, 0, 0.1);
 
             if (teleGpsState) {
                 teleGpsState.innerText = 'RTH: LANDING';
@@ -422,7 +428,7 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
             }
         } else {
             if (Math.abs(sticks.throttle) > 0.12) {
-                climbRateTarget = sticks.throttle * state.maxThrottleSpeed;
+                climbRateTarget = sticks.throttle * state.maxThrottleSpeed * MODE.climb;
                 state.targetAltitude = state.dronePos.y;
                 if (teleGpsState) {
                     teleGpsState.innerText = climbRateTarget > 0 ? 'CLIMBING' : 'DESCENDING';
@@ -438,21 +444,21 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
                 }
             }
         }
-        state.droneVel.y = THREE.MathUtils.lerp(state.droneVel.y, climbRateTarget, 0.15);
+        state.droneVel.y = lerpDt(state.droneVel.y, climbRateTarget, 0.08);
 
         // Horizontal velocity
         if (state.isLanded) {
             state.droneVel.x = 0;
             state.droneVel.z = 0;
         } else if (Math.abs(sticks.roll) < 0.08 && Math.abs(sticks.pitch) < 0.08) {
-            const damping = state.weatherPreset === 'rain' ? 0.04 : 0.15;
-            state.droneVel.x = THREE.MathUtils.lerp(state.droneVel.x, 0, damping);
-            state.droneVel.z = THREE.MathUtils.lerp(state.droneVel.z, 0, damping);
+            const damping = state.weatherPreset === 'rain' ? 0.03 : 0.07;
+            state.droneVel.x = lerpDt(state.droneVel.x, 0, damping);
+            state.droneVel.z = lerpDt(state.droneVel.z, 0, damping);
         } else {
             const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.currentYaw);
             const rgt = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.currentYaw);
-            let targetVelX = (fwd.x * sticks.pitch * state.maxPitchSpeed + rgt.x * sticks.roll * state.maxRollSpeed);
-            let targetVelZ = (fwd.z * sticks.pitch * state.maxPitchSpeed + rgt.z * sticks.roll * state.maxRollSpeed);
+            let targetVelX = (fwd.x * sticks.pitch * state.maxPitchSpeed * MODE.spd + rgt.x * sticks.roll * state.maxRollSpeed * MODE.spd);
+            let targetVelZ = (fwd.z * sticks.pitch * state.maxPitchSpeed * MODE.spd + rgt.z * sticks.roll * state.maxRollSpeed * MODE.spd);
 
             if (state.isAutoBraking && state.activeBrakeObstacle) {
                 const toObsX = state.activeBrakeObstacle.x - state.dronePos.x;
@@ -469,8 +475,8 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
                 }
             }
 
-            state.droneVel.x = THREE.MathUtils.lerp(state.droneVel.x, targetVelX, 0.08);
-            state.droneVel.z = THREE.MathUtils.lerp(state.droneVel.z, targetVelZ, 0.08);
+            state.droneVel.x = lerpDt(state.droneVel.x, targetVelX, 0.04 * MODE.resp);
+            state.droneVel.z = lerpDt(state.droneVel.z, targetVelZ, 0.04 * MODE.resp);
             if (teleGpsState) {
                 teleGpsState.innerText = 'GPS FLYING';
                 teleGpsState.style.color = 'var(--accent-yellow)';
@@ -483,22 +489,11 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
 
     const currentGroundY = getTerrainHeight(state.dronePos.x, state.dronePos.z);
 
-    // Ground target projector update
-    targetGroup.position.set(state.dronePos.x, currentGroundY + 0.05, state.dronePos.z);
-    const droneAGL = state.dronePos.y - currentGroundY;
-    const shadowScale = 1.0 + Math.min(9.0, droneAGL * 0.25);
-    const shadowOpacity = Math.max(0.12, 0.85 - droneAGL * 0.025);
-    targetGroup.scale.set(shadowScale, 1.0, shadowScale);
-    if (targetRingMat) {
-        targetRingMat.opacity = shadowOpacity;
-    }
-    targetGroup.visible = !state.isLanded && !state.isCrashed;
-
     // Yaw & Visual Tilts
     if (state.rthPhase === RTH_STATE.INACTIVE) {
-        state.currentYaw += -sticks.yaw * (state.maxYawSpeed * Math.PI / 180) * dt;
-        state.currentPitch = THREE.MathUtils.lerp(state.currentPitch, sticks.pitch * maxTiltAngle, 0.1);
-        state.currentRoll = THREE.MathUtils.lerp(state.currentRoll, sticks.roll * maxTiltAngle, 0.1);
+        state.currentYaw += -sticks.yaw * (state.maxYawSpeed * MODE.yaw * Math.PI / 180) * dt;
+        state.currentPitch = lerpDt(state.currentPitch, sticks.pitch * maxTiltAngle, 0.06);
+        state.currentRoll = lerpDt(state.currentRoll, sticks.roll * maxTiltAngle, 0.06);
     }
 
     droneGroup.rotation.set(0, 0, 0);
@@ -880,70 +875,6 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
     pilotCam.position.set(PILOT_POS.x, PILOT_POS.y, PILOT_POS.z);
     pilotCam.lookAt(state.dronePos.x, state.dronePos.y, state.dronePos.z);
 
-    // Update Flight Path Vector Laser Line
-    const fpvOverlay = document.getElementById('hud-fpv-vector-overlay');
-    const fpvLaserLine = document.getElementById('hud-fpv-laser-line');
-    const fpvLaserCore = document.getElementById('hud-fpv-laser-core');
-    const fpvTipDot = document.getElementById('hud-fpv-tip-dot');
-    const fpvGrad = document.getElementById('laser-grad');
-    const fpvGlowGrad = document.getElementById('laser-glow-grad');
-
-    if (fpvOverlay && fpvLaserLine && fpvLaserCore && fpvTipDot) {
-        if (state.fpvLaserEnabled && state.viewsSwapped && !state.isCrashed && !state.isLanded) {
-            const speed = state.droneVel.length();
-            const activeInput = Math.abs(sticks.pitch) > 0.05 || Math.abs(sticks.roll) > 0.05;
-
-            let targetX = 0; // NDC
-            let targetY = 0;
-
-            if (activeInput && speed > 0.2) {
-                const velDirection = state.droneVel.clone().normalize();
-                const targetPoint = droneCam.position.clone().add(velDirection.multiplyScalar(10));
-
-                droneCam.updateMatrixWorld(true);
-                droneCam.matrixWorldInverse.copy(droneCam.matrixWorld).invert();
-                const projected = targetPoint.project(droneCam);
-
-                if (projected.z <= 1) {
-                    const blend = Math.min(1.0, Math.max(0.0, (speed - 0.2) / 0.8));
-                    targetX = projected.x * blend;
-                    targetY = projected.y * blend;
-                }
-            }
-
-            // Clamp within 90% of screen
-            const clampedX = Math.max(-0.9, Math.min(0.9, targetX));
-            const clampedY = Math.max(-0.9, Math.min(0.9, targetY));
-
-            // Convert NDC [-1,1] to SVG viewBox [0,100] coords
-            const svgX = (clampedX * 0.5 + 0.5) * 100;
-            const svgY = (-clampedY * 0.5 + 0.5) * 100;
-
-            if (!isNaN(svgX) && isFinite(svgX)) {
-                const xs = svgX.toFixed(2);
-                const ys = svgY.toFixed(2);
-
-                // Line endpoints
-                fpvLaserLine.setAttribute('x2', xs);
-                fpvLaserLine.setAttribute('y2', ys);
-                fpvLaserCore.setAttribute('x2', xs);
-                fpvLaserCore.setAttribute('y2', ys);
-                fpvTipDot.setAttribute('cx', xs);
-                fpvTipDot.setAttribute('cy', ys);
-
-                // Update gradient direction so the fade always goes center → tip
-                if (fpvGrad) { fpvGrad.setAttribute('x2', xs); fpvGrad.setAttribute('y2', ys); }
-                if (fpvGlowGrad) { fpvGlowGrad.setAttribute('x2', xs); fpvGlowGrad.setAttribute('y2', ys); }
-
-                fpvOverlay.style.display = 'block';
-            } else {
-                fpvOverlay.style.display = 'none';
-            }
-        } else {
-            fpvOverlay.style.display = 'none';
-        }
-    }
-
     // HUD labels updates
     const hSpd = Math.abs(Math.round(Math.sqrt(state.droneVel.x ** 2 + state.droneVel.z ** 2) * 3.6));
     if (hudSpeed) hudSpeed.innerText = hSpd.toFixed(1);
@@ -1074,5 +1005,4 @@ export function updatePhysics(dt, keysPressed, updateAcademyCallback) {
         updateAcademyCallback();
     }
 }
-export { targetGroup };
 export { RTH_STATE };

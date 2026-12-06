@@ -62,10 +62,10 @@ export const state = {
     windTurbines: [],
     
     // Speed Limit Settings
-    maxThrottleSpeed: 5.0, // m/s (climb speed, DJI Mini 4 spec)
-    maxPitchSpeed: 16.0,   // m/s (pitch flight speed, DJI Mini 4 spec)
-    maxRollSpeed: 16.0,    // m/s (roll flight speed, DJI Mini 4 spec)
-    maxYawSpeed: 200.0,    // deg/s (yaw rotation speed, DJI Mini 4 spec)
+    maxThrottleSpeed: 4.0, // m/s (climb speed, calm Normal-mode default)
+    maxPitchSpeed: 10.0,   // m/s (pitch flight speed, Normal-mode default)
+    maxRollSpeed: 10.0,    // m/s (roll flight speed, Normal-mode default)
+    maxYawSpeed: 120.0,    // deg/s (yaw rotation speed, calm default)
     
     // Audio / Timings
     lastRadarBeepTime: 0,
@@ -81,10 +81,7 @@ export const state = {
     // Views
     viewsSwapped: true,
     gamepadIndex: null,
-    isFocused: true,
-
-    // HUD overlays
-    fpvLaserEnabled: true
+    isFocused: true
 };
 
 // Persistent Settings Keys
@@ -112,7 +109,6 @@ export function loadSettings() {
         if (parsed.maxRollSpeed !== undefined) state.maxRollSpeed = parsed.maxRollSpeed;
         if (parsed.maxYawSpeed !== undefined) state.maxYawSpeed = parsed.maxYawSpeed;
         if (parsed.obstacleDensity !== undefined) state.obstacleDensity = parsed.obstacleDensity;
-        if (parsed.fpvLaserEnabled !== undefined) state.fpvLaserEnabled = parsed.fpvLaserEnabled;
     } catch (e) {
         console.warn('Could not load settings from localStorage:', e);
     }
